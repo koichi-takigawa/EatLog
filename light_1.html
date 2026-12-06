@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>凸レンズの実像シミュレーター</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans JP & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans JP"', 'Inter', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* カスタムレンジスライダーのスタイル */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #334155;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      margin-top: -5px;
+      background-color: #38bdf8;
+      height: 16px;
+      width: 16px;
+      border-radius: 50%;
+      border: 2px solid #0f172a;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+      transition: transform 0.1s ease, background-color 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      background-color: #7dd3fc;
+    }
+    input[type="range"]:focus {
+      outline: none;
+    }
+    /* スクロールバー抑制 */
+    body {
+      background-color: #090d16;
+      color: #f1f5f9;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- ヘッダー -->
+  <header class="border-b border-slate-800/80 bg-slate-900/80 backdrop-blur-md sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500/20 to-indigo-500/20 border border-sky-400/30 flex items-center justify-center shadow-inner">
+          <!-- 凸レンズアイコン SVG -->
+          <svg class="w-5 h-5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2C15.5 6.5 15.5 17.5 12 22C8.5 17.5 8.5 6.5 12 2Z" fill="rgba(56,189,248,0.18)" />
+            <line x1="2" y1="12" x2="22" y2="12" stroke-dasharray="2 2" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white flex items-center gap-2">
+            凸レンズの実像シミュレーター
+            <span class="hidden sm:inline-block text-[11px] font-medium px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
+              幾何光学・作図ツール
+            </span>
+          </h1>
+          <p class="text-xs text-slate-400 hidden sm:block">
+            光源や焦点をドラッグまたはスライダーで動かし、実像・虚像の位置と3本の作図線を確認できます
+          </p>
+        </div>
+      </div>
+
+      <!-- プリセットボタン群 -->
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="text-[11px] text-slate-400 mr-1 hidden md:inline">プリセット:</span>
+        <button data-preset="far" class="preset-btn px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          a &gt; 2f <span class="text-slate-400 hidden lg:inline">(縮小実像)</span>
+        </button>
+        <button data-preset="2f" class="preset-btn px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          a = 2f <span class="text-slate-400 hidden lg:inline">(等倍実像)</span>
+        </button>
+        <button data-preset="between" class="preset-btn px-2.5 py-1.5 text-xs font-medium rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 transition">
+          f &lt; a &lt; 2f <span class="text-sky-200/80 hidden lg:inline">(拡大実像)</span>
+        </button>
+        <button data-preset="f" class="preset-btn px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          a = f <span class="text-slate-400 hidden lg:inline">(像なし)</span>
+        </button>
+        <button data-preset="near" class="preset-btn px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          a &lt; f <span class="text-slate-400 hidden lg:inline">(虚像)</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+    <!-- 左側: キャンバスエリア (8カラム) -->
+    <div class="lg:col-span-8 flex flex-col gap-3">
+      <!-- ステータスバッジバー -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
+          <span class="text-xs text-slate-400">結像状態:</span>
+          <span id="imageTypeBadge" class="text-sm font-bold text-emerald-300">倒立拡大実像（スクリーンに映る）</span>
+        </div>
+        <div class="flex items-center gap-3 text-xs text-slate-400">
+          <span class="inline-flex items-center gap-1">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span> 光源 (物体)
+          </span>
+          <span class="inline-flex items-center gap-1">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"></span> 実像
+          </span>
+          <span class="inline-flex items-center gap-1">
+            <span class="w-2.5 h-2.5 rounded-full bg-purple-400 inline-block"></span> 虚像
+          </span>
+        </div>
+      </div>
+
+      <!-- 光学作図キャンバス -->
+      <div id="canvasContainer" class="relative w-full h-[360px] sm:h-[440px] lg:h-[500px] bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden shadow-2xl select-none">
+        <canvas id="opticsCanvas" class="block w-full h-full cursor-grab active:cursor-grabbing"></canvas>
+
+        <!-- 操作ヒントオーバーレイ -->
+        <div class="absolute bottom-3 left-3 pointer-events-none bg-slate-900/80 backdrop-blur-sm border border-slate-800/90 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-300 flex items-center gap-2">
+          <span class="text-sky-400">💡 ヒント:</span>
+          <span>キャンバス上の<strong>光源矢印</strong>や<strong>焦点 F</strong>を直接ドラッグして動かせます</span>
+        </div>
+
+        <!-- ズームリセットボタン -->
+        <button id="resetViewBtn" title="表示倍率をリセット" class="absolute top-3 right-3 bg-slate-900/85 hover:bg-slate-800 text-slate-300 border border-slate-700/80 rounded-lg px-2.5 py-1 text-xs transition backdrop-blur-sm">
+          表示リセット
+        </button>
+      </div>
+
+      <!-- 作図線の凡例カード -->
+      <div class="bg-slate-900/70 border border-slate-800/80 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+        <div class="flex items-start gap-2 bg-slate-950/60 p-2 rounded-lg border border-slate-800/60">
+          <span class="mt-1 w-5 border-t-2 border-dashed border-rose-400 shrink-0"></span>
+          <div>
+            <div class="font-semibold text-rose-300">作図線① 平行光線</div>
+            <div class="text-slate-400 text-[11px] leading-relaxed">光軸に平行に進み、屈折後に奥側の焦点 F を通る</div>
+          </div>
+        </div>
+        <div class="flex items-start gap-2 bg-slate-950/60 p-2 rounded-lg border border-slate-800/60">
+          <span class="mt-1 w-5 border-t-2 border-dashed border-sky-400 shrink-0"></span>
+          <div>
+            <div class="font-semibold text-sky-300">作図線② 中心光線</div>
+            <div class="text-slate-400 text-[11px] leading-relaxed">レンズの中心（光心）を直進する</div>
+          </div>
+        </div>
+        <div class="flex items-start gap-2 bg-slate-950/60 p-2 rounded-lg border border-slate-800/60">
+          <span class="mt-1 w-5 border-t-2 border-dashed border-amber-400 shrink-0"></span>
+          <div>
+            <div class="font-semibold text-amber-300">作図線③ 焦点光線</div>
+            <div class="text-slate-400 text-[11px] leading-relaxed">手前の焦点 F を通り、屈折後に光軸へ平行に進む</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右側: コントロール＆数値計算パネル (4カラム) -->
+    <div class="lg:col-span-4 flex flex-col gap-4">
+
+      <!-- パラメータ調整パネル -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+          <h2 class="text-sm font-bold text-white flex items-center gap-2">
+            <svg class="w-4 h-4 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+            </svg>
+            光学パラメータ調整
+          </h2>
+          <span class="text-[11px] text-slate-400 font-mono">単位: cm</span>
+        </div>
+
+        <!-- 1. 焦点距離 f -->
+        <div class="space-y-1.5">
+          <div class="flex justify-between items-center text-xs">
+            <label for="focalSlider" class="font-medium text-cyan-300 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+              焦点距離 <span class="font-mono text-slate-400">(f)</span>
+            </label>
+            <div class="flex items-center gap-1">
+              <input id="focalInput" type="number" min="4" max="25" step="0.5" value="10"
+                class="w-16 bg-slate-950 border border-slate-700 rounded-md px-2 py-0.5 text-right font-mono text-xs text-cyan-300 focus:border-cyan-400 focus:outline-none" />
+              <span class="text-slate-400 text-xs">cm</span>
+            </div>
+          </div>
+          <input id="focalSlider" type="range" min="4" max="25" step="0.5" value="10" class="w-full" />
+        </div>
+
+        <!-- 2. 光源の距離 a -->
+        <div class="space-y-1.5">
+          <div class="flex justify-between items-center text-xs">
+            <label for="objDistSlider" class="font-medium text-amber-300 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+              光源までの距離 <span class="font-mono text-slate-400">(a)</span>
+            </label>
+            <div class="flex items-center gap-1">
+              <input id="objDistInput" type="number" min="2" max="55" step="0.5" value="15"
+                class="w-16 bg-slate-950 border border-slate-700 rounded-md px-2 py-0.5 text-right font-mono text-xs text-amber-300 focus:border-amber-400 focus:outline-none" />
+              <span class="text-slate-400 text-xs">cm</span>
+            </div>
+          </div>
+          <input id="objDistSlider" type="range" min="2" max="55" step="0.5" value="15" class="w-full" />
+        </div>
+
+        <!-- 3. 光源の高さ h -->
+        <div class="space-y-1.5">
+          <div class="flex justify-between items-center text-xs">
+            <label for="objHeightSlider" class="font-medium text-slate-200 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-slate-300"></span>
+              光源の高さ <span class="font-mono text-slate-400">(h)</span>
+            </label>
+            <div class="flex items-center gap-1">
+              <input id="objHeightInput" type="number" min="1" max="10" step="0.5" value="4"
+                class="w-16 bg-slate-950 border border-slate-700 rounded-md px-2 py-0.5 text-right font-mono text-xs text-slate-200 focus:border-sky-400 focus:outline-none" />
+              <span class="text-slate-400 text-xs">cm</span>
+            </div>
+          </div>
+          <input id="objHeightSlider" type="range" min="1" max="10" step="0.5" value="4" class="w-full" />
+        </div>
+
+        <!-- 表示オプション (チェックボックス) -->
+        <div class="pt-2 border-t border-slate-800 space-y-2">
+          <div class="text-xs font-semibold text-slate-300">作図・ガイド表示設定</div>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <label class="flex items-center gap-2 cursor-pointer text-slate-300 hover:text-white bg-slate-950/60 px-2.5 py-1.5 rounded-lg border border-slate-800/80">
+              <input id="toggleRay1" type="checkbox" checked class="rounded text-rose-400 focus:ring-0 bg-slate-800 border-slate-600" />
+              <span>作図線① (平行)</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer text-slate-300 hover:text-white bg-slate-950/60 px-2.5 py-1.5 rounded-lg border border-slate-800/80">
+              <input id="toggleRay2" type="checkbox" checked class="rounded text-sky-400 focus:ring-0 bg-slate-800 border-slate-600" />
+              <span>作図線② (中心)</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer text-slate-300 hover:text-white bg-slate-950/60 px-2.5 py-1.5 rounded-lg border border-slate-800/80">
+              <input id="toggleRay3" type="checkbox" class="rounded text-amber-400 focus:ring-0 bg-slate-800 border-slate-600" />
+              <span>作図線③ (焦点)</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer text-slate-300 hover:text-white bg-slate-950/60 px-2.5 py-1.5 rounded-lg border border-slate-800/80">
+              <input id="toggleScreen" type="checkbox" class="rounded text-emerald-400 focus:ring-0 bg-slate-800 border-slate-600" />
+              <span>スクリーン表示</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer text-slate-300 hover:text-white bg-slate-950/60 px-2.5 py-1.5 rounded-lg border border-slate-800/80">
+              <input id="toggleMarkers" type="checkbox" checked class="rounded text-cyan-400 focus:ring-0 bg-slate-800 border-slate-600" />
+              <span>焦点 F / 2F 目盛</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer text-slate-300 hover:text-white bg-slate-950/60 px-2.5 py-1.5 rounded-lg border border-slate-800/80">
+              <input id="toggleGrid" type="checkbox" checked class="rounded text-slate-400 focus:ring-0 bg-slate-800 border-slate-600" />
+              <span>方眼グリッド</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- リアルタイム物理計算パネル -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl space-y-3">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+          <h2 class="text-sm font-bold text-white flex items-center gap-2">
+            <svg class="w-4 h-4 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+            </svg>
+            結像データ・公式計算
+          </h2>
+          <span class="text-[11px] font-mono text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
+            1/a + 1/b = 1/f
+          </span>
+        </div>
+
+        <!-- 数値カードグリッド -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="bg-slate-950/90 border border-slate-800/90 rounded-xl p-3">
+            <div class="text-[11px] text-slate-400">像までの距離 <span class="font-mono">(b)</span></div>
+            <div id="readoutImageDist" class="text-lg font-bold font-mono text-emerald-400 mt-0.5">30.0 cm</div>
+            <div id="readoutImageSide" class="text-[10px] text-slate-400 mt-0.5">レンズの右側（後方）</div>
+          </div>
+
+          <div class="bg-slate-950/90 border border-slate-800/90 rounded-xl p-3">
+            <div class="text-[11px] text-slate-400">倍率 <span class="font-mono">(m = |b/a|)</span></div>
+            <div id="readoutMag" class="text-lg font-bold font-mono text-sky-400 mt-0.5">2.00 倍</div>
+            <div id="readoutImageHeight" class="text-[10px] text-slate-400 mt-0.5">像の高さ: 8.0 cm</div>
+          </div>
+        </div>
+
+        <!-- 詳しい解説ボックス -->
+        <div id="explanationBox" class="bg-emerald-950/30 border border-emerald-500/30 rounded-xl p-3 text-xs text-emerald-100/90 leading-relaxed">
+          光源が焦点距離 <span class="font-mono">f</span> と <span class="font-mono">2f</span> の間にあるため、レンズの反対側に<strong>実物より大きい倒立実像</strong>ができます。
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <script>
+    /**
+     * 凸レンズの実像シミュレーター メインロジック
+     * 物理単位: cm (センチメートル)
+     * レンズ中心を原点 (0, 0) とし、左方向を負 (-x)、右方向を正 (+x) とする。
+     * 光源は常に左側 (x = -a) に配置。
+     */
+    (function () {
+      const canvas = document.getElementById('opticsCanvas');
+      const ctx = canvas.getContext('2d');
+      const container = document.getElementById('canvasContainer');
+
+      // 状態管理オブジェクト
+      const state = {
+        f: 10.0,         // 焦点距離 (cm)
+        a: 15.0,         // 光源からレンズまでの距離 (cm)
+        h: 4.0,          // 光源の高さ (cm)
+        showRay1: true,  // 平行 -> 焦点
+        showRay2: true,  // 中心直進
+        showRay3: false,  // 焦点 -> 平行
+        showScreen: false,
+        showMarkers: true,
+        showGrid: true,
+        scale: 11,       // 1cm あたりのピクセル数 (自動調整ベース)
+        dragging: null,  // 'objectPos' | 'objectTip' | 'focalLeft' | 'focalRight' | null
+        hoverTarget: null
+      };
+
+      // UI要素の取得
+      const el = {
+        focalSlider: document.getElementById('focalSlider'),
+        focalInput: document.getElementById('focalInput'),
+        objDistSlider: document.getElementById('objDistSlider'),
+        objDistInput: document.getElementById('objDistInput'),
+        objHeightSlider: document.getElementById('objHeightSlider'),
+        objHeightInput: document.getElementById('objHeightInput'),
+        toggleRay1: document.getElementById('toggleRay1'),
+        toggleRay2: document.getElementById('toggleRay2'),
+        toggleRay3: document.getElementById('toggleRay3'),
+        toggleScreen: document.getElementById('toggleScreen'),
+        toggleMarkers: document.getElementById('toggleMarkers'),
+        toggleGrid: document.getElementById('toggleGrid'),
+        resetViewBtn: document.getElementById('resetViewBtn'),
+        statusDot: document.getElementById('statusDot'),
+        imageTypeBadge: document.getElementById('imageTypeBadge'),
+        readoutImageDist: document.getElementById('readoutImageDist'),
+        readoutImageSide: document.getElementById('readoutImageSide'),
+        readoutMag: document.getElementById('readoutMag'),
+        readoutImageHeight: document.getElementById('readoutImageHeight'),
+        explanationBox: document.getElementById('explanationBox'),
+        presetBtns: document.querySelectorAll('.preset-btn')
+      };
+
+      // 数値クランプ関数
+      function clamp(val, min, max) {
+        return Math.min(Math.max(val, min), max);
+      }
+
+      // 物理計算 (レンズの公式: 1/a + 1/b = 1/f)
+      function calculateOptics() {
+        const { f, a, h } = state;
+        const diff = a - f;
+
+        // a == f のときは平行光線になり結像しない
+        if (Math.abs(diff) < 0.05) {
+          return {
+            type: 'none',
+            b: Infinity,
+            m: Infinity,
+            hPrime: Infinity
+          };
+        }
+
+        const b = (a * f) / (a - f);
+        const m = Math.abs(b / a);
+        const hPrime = -h * (b / a); // 実像なら負（倒立）、虚像なら正（正立）
+
+        return {
+          type: b > 0 ? 'real' : 'virtual',
+          b,
+          m,
+          hPrime
+        };
+      }
+
+      // UIスライダーと数値入力の同期
+      function syncInputs() {
+        el.focalSlider.value = state.f;
+        el.focalInput.value = state.f.toFixed(1).replace(/\.0$/, '');
+        el.objDistSlider.value = state.a;
+        el.objDistInput.value = state.a.toFixed(1).replace(/\.0$/, '');
+        el.objHeightSlider.value = state.h;
+        el.objHeightInput.value = state.h.toFixed(1).replace(/\.0$/, '');
+      }
+
+      // 計算結果表示パネルの更新
+      function updateReadouts(optics) {
+        const { f, a, h } = state;
+
+        if (optics.type === 'none') {
+          el.statusDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]';
+          el.imageTypeBadge.textContent = '像はできない（屈折光が平行になる）';
+          el.imageTypeBadge.className = 'text-sm font-bold text-amber-300';
+
+          el.readoutImageDist.textContent = '∞ (無限遠)';
+          el.readoutImageDist.className = 'text-lg font-bold font-mono text-amber-400 mt-0.5';
+          el.readoutImageSide.textContent = '光線が交わらない';
+
+          el.readoutMag.textContent = '—';
+          el.readoutImageHeight.textContent = '像の高さ: —';
+
+          el.explanationBox.className = 'bg-amber-950/30 border border-amber-500/30 rounded-xl p-3 text-xs text-amber-100/90 leading-relaxed';
+          el.explanationBox.innerHTML = `光源がちょうど<strong>焦点 F (a = f)</strong> 上にあるため、レンズを通過した光は平行に進み、どこにも像を結びません。`;
+          return;
+        }
+
+        const absB = Math.abs(optics.b);
+        const absH = Math.abs(optics.hPrime);
+
+        if (optics.type === 'real') {
+          el.statusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
+          let sizeLabel = '等倍';
+          let desc = `光源が <strong>2f</strong> の位置にあるため、反対側の <strong>2f</strong> の位置に<strong>実物と同じ大きさの倒立実像</strong>ができます。`;
+
+          if (Math.abs(a - 2 * f) < 0.15) {
+            sizeLabel = '等倍';
+          } else if (a > 2 * f) {
+            sizeLabel = '縮小';
+            desc = `光源が <strong>2f</strong> より外側にあるため、レンズの反対側（f と 2f の間）に<strong>実物より小さい倒立実像</strong>ができます。`;
+          } else {
+            sizeLabel = '拡大';
+            desc = `光源が焦点 <strong>f</strong> と <strong>2f</strong> の間にあるため、レンズの反対側（2f より外側）に<strong>実物より大きい倒立実像</strong>ができます。`;
+          }
+
+          el.imageTypeBadge.textContent = `倒立${sizeLabel}実像（スクリーンに映る）`;
+          el.imageTypeBadge.className = 'text-sm font-bold text-emerald-300';
+
+          el.readoutImageDist.textContent = `${optics.b.toFixed(1)} cm`;
+          el.readoutImageDist.className = 'text-lg font-bold font-mono text-emerald-400 mt-0.5';
+          el.readoutImageSide.textContent = 'レンズの右側（後方）';
+
+          el.readoutMag.textContent = `${optics.m.toFixed(2)} 倍`;
+          el.readoutImageHeight.textContent = `像の高さ: ${absH.toFixed(1)} cm (上下逆)`;
+
+          el.explanationBox.className = 'bg-emerald-950/30 border border-emerald-500/30 rounded-xl p-3 text-xs text-emerald-100/90 leading-relaxed';
+          el.explanationBox.innerHTML = desc;
+        } else {
+          // 虚像 (a < f)
+          el.statusDot.className = 'w-2.5 h-2.5 rounded-full bg-purple-400 shadow-[0_0_8px_#c084fc]';
+          el.imageTypeBadge.textContent = '正立拡大虚像（レンズ越しに見える）';
+          el.imageTypeBadge.className = 'text-sm font-bold text-purple-300';
+
+          el.readoutImageDist.textContent = `${absB.toFixed(1)} cm`;
+          el.readoutImageDist.className = 'text-lg font-bold font-mono text-purple-400 mt-0.5';
+          el.readoutImageSide.textContent = `レンズの左側（前方 / b = ${optics.b.toFixed(1)} cm）`;
+
+          el.readoutMag.textContent = `${optics.m.toFixed(2)} 倍`;
+          el.readoutImageHeight.textContent = `像の高さ: ${absH.toFixed(1)} cm (正立)`;
+
+          el.explanationBox.className = 'bg-purple-950/30 border border-purple-500/30 rounded-xl p-3 text-xs text-purple-100/90 leading-relaxed';
+          el.explanationBox.innerHTML = `光源が焦点 <strong>F</strong> より内側 (a &lt; f) にあるため、光は広がって進みスクリーンには映りません。レンズの反対側から覗くと、手前側に<strong>大きく正立した虚像</strong>（虫めがねの原理）が見えます。`;
+        }
+      }
+
+      // 物理座標 (cm) <-> キャンバス座標 (px) 変換
+      function getCanvasMetrics() {
+        const dpr = window.devicePixelRatio || 1;
+        const width = canvas.width / dpr;
+        const height = canvas.height / dpr;
+        const cx = width * 0.5;
+        const cy = height * 0.52;
+        return { width, height, cx, cy, dpr };
+      }
+
+      function toPxX(cmX, cx) {
+        return cx + cmX * state.scale;
+      }
+
+      function toPxY(cmY, cy) {
+        return cy - cmY * state.scale;
+      }
+
+      function toCmX(pxX, cx) {
+        return (pxX - cx) / state.scale;
+      }
+
+      function toCmY(pxY, cy) {
+        return (cy - pxY) / state.scale;
+      }
+
+      // 矢印描画ヘルパー
+      function drawArrow(x1, y1, x2, y2, color, lineWidth = 3, isDashed = false, glowColor = null) {
+        ctx.save();
+        if (glowColor) {
+          ctx.shadowColor = glowColor;
+          ctx.shadowBlur = 10;
+        }
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = lineWidth;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        if (isDashed) {
+          ctx.setLineDash([5, 4]);
+        }
+
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        // 矢じり
+        ctx.setLineDash([]);
+        const angle = Math.atan2(y2 - y1, x2 - x1);
+        const headLen = Math.min(12, Math.hypot(x2 - x1, y2 - y1) * 0.45);
+        if (headLen > 2) {
+          ctx.beginPath();
+          ctx.moveTo(x2, y2);
+          ctx.lineTo(
+            x2 - headLen * Math.cos(angle - Math.PI / 6),
+            y2 - headLen * Math.sin(angle - Math.PI / 6)
+          );
+          ctx.lineTo(
+            x2 - headLen * Math.cos(angle + Math.PI / 6),
+            y2 - headLen * Math.sin(angle + Math.PI / 6)
+          );
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // 光線上の小さな進行方向矢印（中点に表示）
+      function drawRayMidArrow(x1, y1, x2, y2, color) {
+        const dist = Math.hypot(x2 - x1, y2 - y1);
+        if (dist < 45) return;
+        const mx = (x1 + x2) * 0.5;
+        const my = (y1 + y2) * 0.5;
+        const angle = Math.atan2(y2 - y1, x2 - x1);
+        const size = 6;
+
+        ctx.save();
+        ctx.fillStyle = color;
+        ctx.translate(mx, my);
+        ctx.rotate(angle);
+        ctx.beginPath();
+        ctx.moveTo(size, 0);
+        ctx.lineTo(-size * 0.7, -size * 0.6);
+        ctx.lineTo(-size * 0.3, 0);
+        ctx.lineTo(-size * 0.7, size * 0.6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // メイン描画ループ
+      function render() {
+        const { width, height, cx, cy } = getCanvasMetrics();
+        const optics = calculateOptics();
+        updateReadouts(optics);
+
+        ctx.clearRect(0, 0, width, height);
+
+        // 1. 背景グラデーション
+        const bgGrad = ctx.createRadialGradient(cx, cy, 10, cx, cy, Math.max(width, height) * 0.7);
+        bgGrad.addColorStop(0, '#0f172a');
+        bgGrad.addColorStop(1, '#060911');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, width, height);
+
+        // 2. 方眼グリッド (5cm刻み / 1cm補助)
+        if (state.showGrid) {
+          const stepCm = 5;
+          const stepPx = stepCm * state.scale;
+
+          ctx.save();
+          // 5cm メイングリッド
+          ctx.strokeStyle = 'rgba(51, 65, 85, 0.35)';
+          ctx.lineWidth = 1;
+
+          for (let x = cx; x < width; x += stepPx) {
+            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
+          }
+          for (let x = cx - stepPx; x > 0; x -= stepPx) {
+            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
+          }
+          for (let y = cy; y < height; y += stepPx) {
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+          }
+          for (let y = cy - stepPx; y > 0; y -= stepPx) {
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+          }
+
+          // 目盛り数字 (光軸下)
+          ctx.fillStyle = 'rgba(148, 163, 184, 0.5)';
+          ctx.font = '10px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          for (let cm = -60; cm <= 60; cm += 10) {
+            if (cm === 0) continue;
+            const px = toPxX(cm, cx);
+            if (px > 20 && px < width - 20) {
+              ctx.fillText(`${Math.abs(cm)}`, px, cy + 16);
+            }
+          }
+          ctx.restore();
+        }
+
+        // 3. 光軸 (Optical Axis)
+        ctx.save();
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(0, cy);
+        ctx.lineTo(width, cy);
+        ctx.stroke();
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '11px "Noto Sans JP", sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText('光軸', width - 12, cy - 6);
+        ctx.restore();
+
+        // 4. 凸レンズ本体 (x = 0)
+        const lensHalfH = Math.min(height * 0.41, 185);
+        const lensHalfW = 16;
+        ctx.save();
+        // レンズ中心の垂直破線
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - lensHalfH - 12);
+        ctx.lineTo(cx, cy + lensHalfH + 12);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // レンズガラス形状
+        const lensGrad = ctx.createLinearGradient(cx - lensHalfW, cy, cx + lensHalfW, cy);
+        lensGrad.addColorStop(0, 'rgba(56, 189, 248, 0.25)');
+        lensGrad.addColorStop(0.5, 'rgba(186, 230, 253, 0.14)');
+        lensGrad.addColorStop(1, 'rgba(56, 189, 248, 0.28)');
+
+        ctx.fillStyle = lensGrad;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.shadowColor = 'rgba(56, 189, 248, 0.35)';
+        ctx.shadowBlur = 12;
+
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - lensHalfH);
+        ctx.quadraticCurveTo(cx + lensHalfW * 1.8, cy, cx, cy + lensHalfH);
+        ctx.quadraticCurveTo(cx - lensHalfW * 1.8, cy, cx, cy - lensHalfH);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // レンズラベル
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#7dd3fc';
+        ctx.font = 'bold 12px "Noto Sans JP", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('凸レンズ', cx, cy - lensHalfH - 16);
+        ctx.restore();
+
+        // 5. 焦点 F と 2F のマーカー
+        if (state.showMarkers) {
+          const points = [
+            { x: -state.f, label: 'F', sub: `(${state.f}cm)`, isF: true },
+            { x: state.f, label: 'F', sub: `(${state.f}cm)`, isF: true },
+            { x: -2 * state.f, label: '2F', sub: '', isF: false },
+            { x: 2 * state.f, label: '2F', sub: '', isF: false }
+          ];
+
+          points.forEach((pt) => {
+            const px = toPxX(pt.x, cx);
+            if (px < 10 || px > width - 10) return;
+
+            ctx.save();
+            const isHovered =
+              (pt.x < 0 && pt.isF && state.hoverTarget === 'focalLeft') ||
+              (pt.x > 0 && pt.isF && state.hoverTarget === 'focalRight');
+
+            ctx.fillStyle = pt.isF ? (isHovered ? '#67e8f9' : '#22d3ee') : '#64748b';
+            ctx.beginPath();
+            ctx.arc(px, cy, pt.isF ? (isHovered ? 6 : 4.5) : 3.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (pt.isF) {
+              ctx.strokeStyle = 'rgba(34, 211, 238, 0.35)';
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.arc(px, cy, 8, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+
+            ctx.font = pt.isF ? 'bold 12px "JetBrains Mono", sans-serif' : '11px "JetBrains Mono", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(pt.label, px, cy + 28);
+            if (pt.sub) {
+              ctx.font = '10px "JetBrains Mono", sans-serif';
+              ctx.fillStyle = 'rgba(34, 211, 238, 0.75)';
+              ctx.fillText(pt.sub, px, cy + 40);
+            }
+            ctx.restore();
+          });
+        }
+
+        // 6. スクリーン表示 (実像ができる位置)
+        if (state.showScreen && optics.type === 'real') {
+          const screenX = toPxX(optics.b, cx);
+          if (screenX > cx + 5 && screenX < width - 10) {
+            ctx.save();
+            const scrH = Math.min(height * 0.44, Math.max(90, Math.abs(optics.hPrime) * state.scale + 28));
+            ctx.strokeStyle = 'rgba(52, 211, 153, 0.55)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(screenX, cy - scrH);
+            ctx.lineTo(screenX, cy + scrH);
+            ctx.stroke();
+
+            // スクリーン土台
+            ctx.fillStyle = 'rgba(52, 211, 153, 0.2)';
+            ctx.fillRect(screenX - 4, cy - scrH, 8, scrH * 2);
+
+            ctx.fillStyle = '#6ee7b7';
+            ctx.font = '11px "Noto Sans JP", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('スクリーン', screenX, cy - scrH - 8);
+            ctx.restore();
+          }
+        }
+
+        // 7. 作図線 (3本の点線光線)
+        const objX = toPxX(-state.a, cx);
+        const objTopY = toPxY(state.h, cy);
+        const rightEdgeCm = (width - cx) / state.scale + 5;
+        const leftEdgeCm = -cx / state.scale - 5;
+
+        // レンズ面での各光線の高さ (cm)
+        // 光線1: 平行入射 -> レンズ上の点 (0, h) から焦点 (f, 0) を通る
+        if (state.showRay1) {
+          const lensY1 = toPxY(state.h, cy);
+          // 入射光: 光源先端 (-a, h) -> レンズ (0, h)
+          drawArrow(objX, objTopY, cx, lensY1, '#fb7185', 2, true);
+          drawRayMidArrow(objX, objTopY, cx, lensY1, '#fb7185');
+
+          // 屈折光: (0, h) と (f, 0) を結ぶ直線 -> 傾き m1 = -h / f
+          const slope1 = -state.h / state.f;
+          const endCmX1 = rightEdgeCm;
+          const endCmY1 = state.h + slope1 * endCmX1;
+          const endPxX1 = toPxX(endCmX1, cx);
+          const endPxY1 = toPxY(endCmY1, cy);
+
+          drawArrow(cx, lensY1, endPxX1, endPxY1, '#fb7185', 2, true);
+          drawRayMidArrow(cx, lensY1, Math.min(endPxX1, width - 20), toPxY(state.h + slope1 * Math.min(endCmX1, (width - 20 - cx) / state.scale), cy), '#fb7185');
+
+          // 虚像の場合、後方延長線を描画
+          if (optics.type === 'virtual') {
+            const imgPxX = toPxX(optics.b, cx);
+            const imgPxY = toPxY(optics.hPrime, cy);
+            ctx.save();
+            ctx.strokeStyle = 'rgba(251, 113, 133, 0.45)';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([2, 4]);
+            ctx.beginPath();
+            ctx.moveTo(cx, lensY1);
+            ctx.lineTo(imgPxX, imgPxY);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        // 光線2: レンズ中心 (0, 0) を直進 -> 傾き m2 = -h / a
+        if (state.showRay2) {
+          const slope2 = -state.h / state.a;
+          const endCmX2 = rightEdgeCm;
+          const endCmY2 = slope2 * endCmX2;
+          const endPxX2 = toPxX(endCmX2, cx);
+          const endPxY2 = toPxY(endCmY2, cy);
+
+          drawArrow(objX, objTopY, endPxX2, endPxY2, '#38bdf8', 2, true);
+          drawRayMidArrow(objX, objTopY, cx, cy, '#38bdf8');
+
+          // 虚像の場合、後方延長線
+          if (optics.type === 'virtual') {
+            const imgPxX = toPxX(optics.b, cx);
+            const imgPxY = toPxY(optics.hPrime, cy);
+            ctx.save();
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([2, 4]);
+            ctx.beginPath();
+            ctx.moveTo(objX, objTopY);
+            ctx.lineTo(imgPxX, imgPxY);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        // 光線3: 手前の焦点 (-f, 0) を通る（またはその延長線上）-> レンズ到達後に光軸と平行
+        if (state.showRay3 && Math.abs(state.a - state.f) > 0.05) {
+          // (-a, h) と (-f, 0) を結ぶ直線が x=0 と交わる y 座標:
+          // 傾き slope3 = (0 - h) / (-f - (-a)) = -h / (a - f)
+          // y(0) = h + slope3 * a = h - a*h / (a - f) = -f*h / (a - f) = hPrime
+          const lensHitCmY = optics.hPrime;
+          const lensHitPxY = toPxY(lensHitCmY, cy);
+
+          // 画面内で描画可能な範囲か確認
+          if (Math.abs(lensHitPxY - cy) < height * 1.5) {
+            // 光源 -> レンズ面
+            drawArrow(objX, objTopY, cx, lensHitPxY, '#fbbf24', 2, true);
+            drawRayMidArrow(objX, objTopY, cx, lensHitPxY, '#fbbf24');
+
+            // a < f の場合、光線は (-f, 0) から出たように進むため、(-f, 0) から光源までの補助点線も描く
+            if (state.a < state.f) {
+              const leftFPx = toPxX(-state.f, cx);
+              ctx.save();
+              ctx.strokeStyle = 'rgba(251, 191, 36, 0.35)';
+              ctx.lineWidth = 1.5;
+              ctx.setLineDash([2, 4]);
+              ctx.beginPath();
+              ctx.moveTo(leftFPx, cy);
+              ctx.lineTo(objX, objTopY);
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            // レンズ面 -> 右側へ光軸と平行に出射
+            const endPxX3 = toPxX(rightEdgeCm, cx);
+            drawArrow(cx, lensHitPxY, endPxX3, lensHitPxY, '#fbbf24', 2, true);
+            drawRayMidArrow(cx, lensHitPxY, Math.min(endPxX3, width - 20), lensHitPxY, '#fbbf24');
+
+            // 虚像の場合、平行光の逆延長線
+            if (optics.type === 'virtual') {
+              const imgPxX = toPxX(optics.b, cx);
+              ctx.save();
+              ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+              ctx.lineWidth = 1.5;
+              ctx.setLineDash([2, 4]);
+              ctx.beginPath();
+              ctx.moveTo(cx, lensHitPxY);
+              ctx.lineTo(imgPxX, lensHitPxY);
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
+        }
+
+        // 8. 光源 (物体矢印) の描画
+        drawArrow(objX, cy, objX, objTopY, '#f59e0b', 4, false, 'rgba(245, 158, 11, 0.5)');
+
+        // 光源のドラッグハンドル（先端と根元）
+        ctx.save();
+        ctx.fillStyle = state.hoverTarget === 'objectTip' || state.dragging === 'objectTip' ? '#fef08a' : '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(objX, objTopY, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = state.hoverTarget === 'objectPos' || state.dragging === 'objectPos' ? '#fef08a' : '#f59e0b';
+        ctx.beginPath();
+        ctx.arc(objX, cy, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#fcd34d';
+        ctx.font = 'bold 12px "Noto Sans JP", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`光源 (a=${state.a.toFixed(1)}cm)`, objX, objTopY - 12);
+        ctx.restore();
+
+        // 9. 結像された像の描画 (実像 または 虚像)
+        if (optics.type === 'real' || optics.type === 'virtual') {
+          const imgX = toPxX(optics.b, cx);
+          const imgTopY = toPxY(optics.hPrime, cy);
+
+          if (imgX > -width && imgX < width * 2) {
+            const isReal = optics.type === 'real';
+            const imgColor = isReal ? '#10b981' : '#c084fc';
+            const imgGlow = isReal ? 'rgba(16, 185, 129, 0.55)' : 'rgba(192, 132, 252, 0.55)';
+
+            drawArrow(imgX, cy, imgX, imgTopY, imgColor, 4, !isReal, imgGlow);
+
+            ctx.save();
+            ctx.fillStyle = isReal ? '#6ee7b7' : '#e9d5ff';
+            ctx.font = 'bold 12px "Noto Sans JP", sans-serif';
+            ctx.textAlign = 'center';
+            const labelY = isReal ? imgTopY + 18 : imgTopY - 12;
+            const title = isReal ? '実像' : '虚像';
+            ctx.fillText(`${title} (b=${Math.abs(optics.b).toFixed(1)}cm)`, imgX, labelY);
+            ctx.restore();
+          }
+        }
+      }
+
+      // キャンバスリサイズ処理
+      function resizeCanvas() {
+        const rect = container.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = rect.width * dpr;
+        canvas.height = rect.height * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        // 画面幅に応じて初期スケールを心地よい値に調整
+        state.scale = clamp(rect.width / 82, 7.5, 14);
+        render();
+      }
+
+      // マウス/タッチ座標取得
+      function getPointerPos(e) {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+          x: clientX - rect.left,
+          y: clientY - rect.top
+        };
+      }
+
+      // ヒットテスト（どのハンドルが近いか判定）
+      function hitTest(px, py) {
+        const { cx, cy } = getCanvasMetrics();
+        const objX = toPxX(-state.a, cx);
+        const objTopY = toPxY(state.h, cy);
+        const fLeftX = toPxX(-state.f, cx);
+        const fRightX = toPxX(state.f, cx);
+
+        if (Math.hypot(px - objX, py - objTopY) < 18) return 'objectTip';
+        if (Math.abs(px - objX) < 16 && py >= Math.min(cy, objTopY) - 10 && py <= Math.max(cy, objTopY) + 14) {
+          return 'objectPos';
+        }
+        if (state.showMarkers && Math.hypot(px - fLeftX, py - cy) < 16) return 'focalLeft';
+        if (state.showMarkers && Math.hypot(px - fRightX, py - cy) < 16) return 'focalRight';
+
+        return null;
+      }
+
+      // ポインター操作イベント
+      function onPointerDown(e) {
+        const pos = getPointerPos(e);
+        const hit = hitTest(pos.x, pos.y);
+        if (hit) {
+          state.dragging = hit;
+          canvas.style.cursor = 'grabbing';
+          if (e.cancelable) e.preventDefault();
+        }
+      }
+
+      function onPointerMove(e) {
+        const pos = getPointerPos(e);
+        const { cx, cy } = getCanvasMetrics();
+
+        if (!state.dragging) {
+          const hit = hitTest(pos.x, pos.y);
+          state.hoverTarget = hit;
+          canvas.style.cursor = hit ? 'grab' : 'default';
+          render();
+          return;
+        }
+
+        if (e.cancelable) e.preventDefault();
+
+        if (state.dragging === 'objectPos') {
+          const cmX = toCmX(pos.x, cx);
+          state.a = Math.round(clamp(-cmX, 2, 55) * 2) / 2;
+        } else if (state.dragging === 'objectTip') {
+          const cmX = toCmX(pos.x, cx);
+          const cmY = toCmY(pos.y, cy);
+          state.a = Math.round(clamp(-cmX, 2, 55) * 2) / 2;
+          state.h = Math.round(clamp(cmY, 1, 10) * 2) / 2;
+        } else if (state.dragging === 'focalLeft') {
+          const cmX = toCmX(pos.x, cx);
+          state.f = Math.round(clamp(-cmX, 4, 25) * 2) / 2;
+        } else if (state.dragging === 'focalRight') {
+          const cmX = toCmX(pos.x, cx);
+          state.f = Math.round(clamp(cmX, 4, 25) * 2) / 2;
+        }
+
+        syncInputs();
+        render();
+      }
+
+      function onPointerUp() {
+        if (state.dragging) {
+          state.dragging = null;
+          canvas.style.cursor = state.hoverTarget ? 'grab' : 'default';
+          render();
+        }
+      }
+
+      // スライダー・数値入力のイベントバインド
+      function bindControl(slider, input, key, min, max) {
+        slider.addEventListener('input', () => {
+          state[key] = parseFloat(slider.value);
+          syncInputs();
+          render();
+        });
+        input.addEventListener('change', () => {
+          const val = parseFloat(input.value);
+          if (!isNaN(val)) {
+            state[key] = clamp(val, min, max);
+          }
+          syncInputs();
+          render();
+        });
+      }
+
+      bindControl(el.focalSlider, el.focalInput, 'f', 4, 25);
+      bindControl(el.objDistSlider, el.objDistInput, 'a', 2, 55);
+      bindControl(el.objHeightSlider, el.objHeightInput, 'h', 1, 10);
+
+      // チェックボックスバインド
+      el.toggleRay1.addEventListener('change', (e) => { state.showRay1 = e.target.checked; render(); });
+      el.toggleRay2.addEventListener('change', (e) => { state.showRay2 = e.target.checked; render(); });
+      el.toggleRay3.addEventListener('change', (e) => { state.showRay3 = e.target.checked; render(); });
+      el.toggleScreen.addEventListener('change', (e) => { state.showScreen = e.target.checked; render(); });
+      el.toggleMarkers.addEventListener('change', (e) => { state.showMarkers = e.target.checked; render(); });
+      el.toggleGrid.addEventListener('change', (e) => { state.showGrid = e.target.checked; render(); });
+
+      // プリセットボタンイベント
+      el.presetBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mode = btn.dataset.preset;
+          state.f = 10;
+          state.h = 4;
+          if (mode === 'far') state.a = 28;
+          else if (mode === '2f') state.a = 20;
+          else if (mode === 'between') state.a = 15;
+          else if (mode === 'f') state.a = 10;
+          else if (mode === 'near') state.a = 6;
+
+          syncInputs();
+          render();
+        });
+      });
+
+      // 表示リセット
+      el.resetViewBtn.addEventListener('click', () => {
+        resizeCanvas();
+      });
+
+      // ホイールズーム対応
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.08 : 0.92;
+        state.scale = clamp(state.scale * factor, 5, 24);
+        render();
+      }, { passive: false });
+
+      // マウス・タッチイベント登録
+      canvas.addEventListener('mousedown', onPointerDown);
+      window.addEventListener('mousemove', onPointerMove);
+      window.addEventListener('mouseup', onPointerUp);
+
+      canvas.addEventListener('touchstart', onPointerDown, { passive: false });
+      window.addEventListener('touchmove', onPointerMove, { passive: false });
+      window.addEventListener('touchend', onPointerUp);
+
+      window.addEventListener('resize', resizeCanvas);
+
+      // 初期化実行
+      window.onload = function () {
+        syncInputs();
+        resizeCanvas();
+      };
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1212 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>水と空気の屈折・全反射シミュレーター</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans JP & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans JP"', 'Inter', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* カスタムレンジスライダーのスタイル */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1px solid #334155;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      margin-top: -6px;
+      background-color: #38bdf8;
+      height: 16px;
+      width: 16px;
+      border-radius: 50%;
+      border: 2px solid #090d16;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+      transition: transform 0.1s ease, background-color 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+      background-color: #7dd3fc;
+    }
+    input[type="range"]:focus {
+      outline: none;
+    }
+    body {
+      background-color: #070b14;
+      color: #f1f5f9;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- ヘッダー -->
+  <header class="border-b border-slate-800/80 bg-slate-900/85 backdrop-blur-md sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500/20 to-blue-600/20 border border-cyan-400/30 flex items-center justify-center shadow-inner">
+          <!-- 屈折・全反射アイコン SVG -->
+          <svg class="w-5 h-5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="2" y1="12" x2="22" y2="12" stroke="#38bdf8" stroke-dasharray="2 2" />
+            <path d="M5 4L12 12L17 20" stroke="#f43f5e" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M12 12L19 4" stroke="#fbbf24" stroke-width="1.6" stroke-dasharray="2 2" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white flex items-center gap-2">
+            水と空気の屈折・全反射シミュレーター
+            <span class="hidden sm:inline-block text-[11px] font-medium px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+              スネルの法則・フレネル反射
+            </span>
+          </h1>
+          <p class="text-xs text-slate-400 hidden sm:block">
+            レーザー光源をドラッグまたはスライダーで操作し、屈折角・臨界角・全反射と光強度（反射率/透過率）の変化を観察できます
+          </p>
+        </div>
+      </div>
+
+      <!-- クイック状態バッジ -->
+      <div class="flex items-center gap-2 text-xs">
+        <span class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 font-mono">
+          空気 n = <span id="headerAirN" class="text-sky-300 font-semibold">1.00</span>
+        </span>
+        <span class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 font-mono">
+          水 n = <span id="headerWaterN" class="text-cyan-300 font-semibold">1.33</span>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+    <!-- 左側: インタラクティブCanvasシミュレーション領域 (8カラム) -->
+    <div class="lg:col-span-8 flex flex-col gap-3">
+      <!-- ステータスバー -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]"></span>
+          <span class="text-xs text-slate-400">現在の現象:</span>
+          <span id="phenomenonBadge" class="text-sm font-bold text-cyan-300">屈折と部分反射（空気 → 水）</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-3 h-0.5 bg-rose-500 inline-block shadow-[0_0_6px_#f43f5e]"></span> 入射光
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-3 h-0.5 bg-emerald-400 inline-block shadow-[0_0_6px_#34d399]"></span> 屈折光
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-3 h-0.5 bg-amber-400 inline-block shadow-[0_0_6px_#fbbf24]"></span> 反射光
+          </span>
+        </div>
+      </div>
+
+      <!-- Canvasコンテナ -->
+      <div id="canvasContainer" class="relative w-full h-[380px] sm:h-[460px] lg:h-[520px] bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden shadow-2xl select-none">
+        <canvas id="refractionCanvas" class="block w-full h-full cursor-grab active:cursor-grabbing"></canvas>
+
+        <!-- 全反射アラートバッジ（全反射発生時のみ表示） -->
+        <div id="tirOverlayBadge" class="hidden absolute top-4 left-1/2 -translate-x-1/2 pointer-events-none px-4 py-1.5 rounded-full bg-amber-500/20 border border-amber-400/60 backdrop-blur-md shadow-[0_0_20px_rgba(251,191,36,0.35)] flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+          <span class="text-xs sm:text-sm font-bold tracking-wide text-amber-200">
+            全反射発生 — 反射率 100%
+          </span>
+        </div>
+
+        <!-- 操作ガイドオーバーレイ -->
+        <div class="absolute bottom-3 left-3 pointer-events-none bg-slate-900/80 backdrop-blur-sm border border-slate-800/90 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-300 flex items-center gap-2">
+          <span class="text-cyan-400">💡 操作ヒント:</span>
+          <span><strong>レーザー光源</strong>をドラッグして角度を変更できます（境界線を上下にまたぐと進行方向も自動切替）</span>
+        </div>
+      </div>
+
+      <!-- 物理解説・公式ミニカード -->
+      <div class="bg-slate-900/75 border border-slate-800/80 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+        <div class="bg-slate-950/60 p-2.5 rounded-lg border border-slate-800/70">
+          <div class="font-semibold text-sky-300 mb-0.5">スネルの法則（屈折の法則）</div>
+          <div class="font-mono text-[11px] text-slate-200">n₁ · sin(θ₁) = n₂ · sin(θ₂)</div>
+          <div class="text-[11px] text-slate-400 mt-1">屈折率が大きい媒質側ほど法線に近づきます。</div>
+        </div>
+        <div class="bg-slate-950/60 p-2.5 rounded-lg border border-slate-800/70">
+          <div class="font-semibold text-amber-300 mb-0.5">臨界角と全反射</div>
+          <div class="font-mono text-[11px] text-slate-200">θc = arcsin(n₂ / n₁)</div>
+          <div class="text-[11px] text-slate-400 mt-1">n₁ &gt; n₂（水→空気など）で θ₁ ≥ θc のとき100%反射します。</div>
+        </div>
+        <div class="bg-slate-950/60 p-2.5 rounded-lg border border-slate-800/70">
+          <div class="font-semibold text-emerald-300 mb-0.5">フレネル反射（光の強さ）</div>
+          <div class="font-mono text-[11px] text-slate-200">R + T = 100%</div>
+          <div class="text-[11px] text-slate-400 mt-1">入射角が大きくなるほど反射光が強まり、屈折光が弱まります。</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右側: 操作コントロール・リアルタイム数値・プリセット (4カラム) -->
+    <div class="lg:col-span-4 flex flex-col gap-3.5">
+
+      <!-- 1. プリセットボタンパネル -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl space-y-2.5">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+          プリセット状態
+        </h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5">
+          <button data-preset="airToWater" class="preset-btn text-left px-3 py-2 rounded-xl text-xs font-medium bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 border border-sky-500/40 transition flex items-center justify-between">
+            <span>空気 → 水（通常屈折）</span>
+            <span class="font-mono text-[11px] text-sky-300/80">θ₁ = 45.0°</span>
+          </button>
+          <button data-preset="waterToAirRefract" class="preset-btn text-left px-3 py-2 rounded-xl text-xs font-medium bg-slate-800/90 hover:bg-slate-700/90 text-slate-200 border border-slate-700/80 transition flex items-center justify-between">
+            <span>水 → 空気（屈折）</span>
+            <span class="font-mono text-[11px] text-slate-400">θ₁ = 30.0°</span>
+          </button>
+          <button data-preset="waterToAirCritical" class="preset-btn text-left px-3 py-2 rounded-xl text-xs font-medium bg-slate-800/90 hover:bg-slate-700/90 text-slate-200 border border-slate-700/80 transition flex items-center justify-between">
+            <span>水 → 空気（臨界角付近 ≈ 48.8°）</span>
+            <span class="font-mono text-[11px] text-amber-300/90">θ₁ = 48.8°</span>
+          </button>
+          <button data-preset="waterToAirTIR" class="preset-btn text-left px-3 py-2 rounded-xl text-xs font-medium bg-slate-800/90 hover:bg-slate-700/90 text-slate-200 border border-slate-700/80 transition flex items-center justify-between">
+            <span>水 → 空気（全反射 60°）</span>
+            <span class="font-mono text-[11px] text-amber-300/90">θ₁ = 60.0°</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 2. 操作コントロールパネル -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl space-y-4">
+        <!-- 光の進行方向切替 -->
+        <div class="space-y-1.5">
+          <div class="text-xs font-semibold text-slate-300">光の進行方向</div>
+          <div class="grid grid-cols-2 gap-1.5 p-1 bg-slate-950 rounded-xl border border-slate-800">
+            <button id="dirAirToWaterBtn" class="py-1.5 px-2 rounded-lg text-xs font-bold transition bg-sky-500 text-slate-950 shadow">
+              空気 → 水
+            </button>
+            <button id="dirWaterToAirBtn" class="py-1.5 px-2 rounded-lg text-xs font-bold transition text-slate-400 hover:text-white">
+              水 → 空気
+            </button>
+          </div>
+        </div>
+
+        <!-- 入射角 θ1 スライダー＆数値入力 -->
+        <div class="space-y-1.5">
+          <div class="flex justify-between items-center text-xs">
+            <label for="angleSlider" class="font-semibold text-rose-300 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+              入射角 <span class="font-mono text-slate-400">(θ₁)</span>
+            </label>
+            <div class="flex items-center gap-1">
+              <input id="angleInput" type="number" min="0" max="89" step="0.1" value="45.0"
+                class="w-16 bg-slate-950 border border-slate-700 rounded-md px-2 py-0.5 text-right font-mono text-xs text-rose-300 focus:border-rose-400 focus:outline-none" />
+              <span class="text-slate-400 text-xs">°</span>
+            </div>
+          </div>
+          <input id="angleSlider" type="range" min="0" max="89" step="0.1" value="45.0" class="w-full" />
+          <div class="flex justify-between text-[10px] font-mono text-slate-500 px-0.5">
+            <span>0° (垂直入射)</span>
+            <span id="criticalTickLabel" class="text-amber-400/80 hidden">臨界角 48.8°</span>
+            <span>89°</span>
+          </div>
+        </div>
+
+        <!-- カスタム屈折率設定（折りたたみ・微調整可能） -->
+        <details class="group bg-slate-950/60 border border-slate-800/80 rounded-xl px-3 py-2">
+          <summary class="text-xs font-medium text-slate-300 cursor-pointer flex items-center justify-between select-none">
+            <span>媒質の屈折率カスタマイズ</span>
+            <span class="text-[11px] font-mono text-slate-400 group-open:hidden">n=1.00 / 1.33 ▼</span>
+            <span class="text-[11px] font-mono text-slate-400 hidden group-open:inline">閉じる ▲</span>
+          </summary>
+          <div class="pt-3 pb-1 space-y-2.5 border-t border-slate-800/80 mt-2">
+            <div class="flex items-center justify-between text-xs">
+              <label for="nAirInput" class="text-slate-400">上側媒質（空気）n:</label>
+              <input id="nAirInput" type="number" min="1.00" max="2.50" step="0.01" value="1.00"
+                class="w-20 bg-slate-900 border border-slate-700 rounded px-2 py-0.5 text-right font-mono text-xs text-sky-300" />
+            </div>
+            <div class="flex items-center justify-between text-xs">
+              <label for="nWaterInput" class="text-slate-400">下側媒質（水）n:</label>
+              <div class="flex items-center gap-1.5">
+                <button id="resetNBtn" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">標準戻し</button>
+                <input id="nWaterInput" type="number" min="1.00" max="2.60" step="0.01" value="1.33"
+                  class="w-20 bg-slate-900 border border-slate-700 rounded px-2 py-0.5 text-right font-mono text-xs text-cyan-300" />
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <!-- 表示オプション（チェックボックス） -->
+        <div class="pt-1 border-t border-slate-800 space-y-2">
+          <div class="text-xs font-semibold text-slate-300">表示オプション</div>
+          <div class="grid grid-cols-1 gap-1.5 text-xs">
+            <label class="flex items-center justify-between cursor-pointer text-slate-300 hover:text-white bg-slate-950/60 px-3 py-1.5 rounded-lg border border-slate-800/80">
+              <span>法線を表示</span>
+              <input id="chkNormal" type="checkbox" checked class="rounded text-sky-400 focus:ring-0 bg-slate-800 border-slate-600" />
+            </label>
+            <label class="flex items-center justify-between cursor-pointer text-slate-300 hover:text-white bg-slate-950/60 px-3 py-1.5 rounded-lg border border-slate-800/80">
+              <span>角度・数値を表示</span>
+              <input id="chkAngles" type="checkbox" checked class="rounded text-sky-400 focus:ring-0 bg-slate-800 border-slate-600" />
+            </label>
+            <label class="flex items-center justify-between cursor-pointer text-slate-300 hover:text-white bg-slate-950/60 px-3 py-1.5 rounded-lg border border-slate-800/80">
+              <span>分度器を表示</span>
+              <input id="chkProtractor" type="checkbox" class="rounded text-sky-400 focus:ring-0 bg-slate-800 border-slate-600" />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. リアルタイム計測パネル -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl space-y-3">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+            <svg class="w-4 h-4 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+            </svg>
+            リアルタイム計測データ
+          </h2>
+          <span class="text-[11px] font-mono text-slate-400" id="activeMediaFormula">n₁=1.00 → n₂=1.33</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <!-- 入射角 θ1 -->
+          <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5">
+            <div class="text-[11px] text-slate-400">入射角 <span class="font-mono">(θ₁)</span></div>
+            <div id="valTheta1" class="text-base font-bold font-mono text-rose-400 mt-0.5">45.0°</div>
+          </div>
+
+          <!-- 屈折角 θ2 -->
+          <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5">
+            <div class="text-[11px] text-slate-400">屈折角 <span class="font-mono">(θ₂)</span></div>
+            <div id="valTheta2" class="text-base font-bold font-mono text-emerald-400 mt-0.5">32.1°</div>
+          </div>
+
+          <!-- 臨界角 θc -->
+          <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5">
+            <div class="text-[11px] text-slate-400">臨界角 <span class="font-mono">(θc)</span></div>
+            <div id="valCritical" class="text-base font-bold font-mono text-amber-300 mt-0.5">なし</div>
+          </div>
+
+          <!-- 反射角 θ1' -->
+          <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5">
+            <div class="text-[11px] text-slate-400">反射角 <span class="font-mono">(θ₁')</span></div>
+            <div id="valReflectAngle" class="text-base font-bold font-mono text-amber-400 mt-0.5">45.0°</div>
+          </div>
+        </div>
+
+        <!-- 反射率 R / 透過率 T プログレスバー表示 -->
+        <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 space-y-2">
+          <div class="flex justify-between items-center text-xs">
+            <span class="text-amber-300 font-semibold">反射率 R: <span id="valReflectance" class="font-mono">2.8%</span></span>
+            <span class="text-emerald-300 font-semibold">透過率 T: <span id="valTransmittance" class="font-mono">97.2%</span></span>
+          </div>
+          <!-- 積み上げバー -->
+          <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden flex">
+            <div id="barReflectance" class="bg-amber-400 h-full transition-all duration-75" style="width: 2.8%"></div>
+            <div id="barTransmittance" class="bg-emerald-400 h-full transition-all duration-75" style="width: 97.2%"></div>
+          </div>
+          <div class="text-[10px] text-slate-400 flex justify-between">
+            <span>※ 無偏光（自然光）のフレネル平均反射率</span>
+            <span>R + T = 100%</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <script>
+    /**
+     * 水と空気の屈折・全反射シミュレーター
+     * 物理モデル:
+     * - スネルの法則: n1 * sin(θ1) = n2 * sin(θ2)
+     * - 臨界角: θc = arcsin(n2 / n1) (n1 > n2 の場合のみ存在)
+     * - フレネル反射率 (無偏光): R = (Rs + Rp) / 2, 透過率 T = 1 - R
+     */
+    (function () {
+      const canvas = document.getElementById('refractionCanvas');
+      const ctx = canvas.getContext('2d');
+      const container = document.getElementById('canvasContainer');
+
+      // アプリケーション状態
+      const state = {
+        direction: 'airToWater', // 'airToWater' (上から下) | 'waterToAir' (下から上)
+        theta1Deg: 45.0,         // 入射角 (0.0 ~ 89.0 度)
+        nAir: 1.00,              // 上側媒質（空気）の屈折率
+        nWater: 1.33,            // 下側媒質（水）の屈折率
+        showNormal: true,        // 法線の表示
+        showAngles: true,        // 角度アーク・数値の表示
+        showProtractor: false,   // 分度器の表示
+        isDragging: false,       // レーザー光源ドラッグ中フラグ
+        isHoveringLaser: false   // レーザー光源ホバー中フラグ
+      };
+
+      // DOM要素キャッシュ
+      const dom = {
+        angleSlider: document.getElementById('angleSlider'),
+        angleInput: document.getElementById('angleInput'),
+        dirAirToWaterBtn: document.getElementById('dirAirToWaterBtn'),
+        dirWaterToAirBtn: document.getElementById('dirWaterToAirBtn'),
+        nAirInput: document.getElementById('nAirInput'),
+        nWaterInput: document.getElementById('nWaterInput'),
+        resetNBtn: document.getElementById('resetNBtn'),
+        headerAirN: document.getElementById('headerAirN'),
+        headerWaterN: document.getElementById('headerWaterN'),
+        chkNormal: document.getElementById('chkNormal'),
+        chkAngles: document.getElementById('chkAngles'),
+        chkProtractor: document.getElementById('chkProtractor'),
+        statusDot: document.getElementById('statusDot'),
+        phenomenonBadge: document.getElementById('phenomenonBadge'),
+        tirOverlayBadge: document.getElementById('tirOverlayBadge'),
+        criticalTickLabel: document.getElementById('criticalTickLabel'),
+        activeMediaFormula: document.getElementById('activeMediaFormula'),
+        valTheta1: document.getElementById('valTheta1'),
+        valTheta2: document.getElementById('valTheta2'),
+        valCritical: document.getElementById('valCritical'),
+        valReflectAngle: document.getElementById('valReflectAngle'),
+        valReflectance: document.getElementById('valReflectance'),
+        valTransmittance: document.getElementById('valTransmittance'),
+        barReflectance: document.getElementById('barReflectance'),
+        barTransmittance: document.getElementById('barTransmittance'),
+        presetBtns: document.querySelectorAll('.preset-btn')
+      };
+
+      /**
+       * 物理計算関数
+       * 現在の状態から屈折角、臨界角、全反射判定、反射率 R、透過率 T を算出
+       */
+      function calculateOptics() {
+        const isAirToWater = state.direction === 'airToWater';
+        const n1 = isAirToWater ? state.nAir : state.nWater;
+        const n2 = isAirToWater ? state.nWater : state.nAir;
+
+        const theta1Rad = (state.theta1Deg * Math.PI) / 180;
+        const sinTheta1 = Math.sin(theta1Rad);
+        const cosTheta1 = Math.cos(theta1Rad);
+
+        // 臨界角の計算 (n1 > n2 の場合のみ存在)
+        let criticalRad = null;
+        let criticalDeg = null;
+        if (n1 > n2) {
+          criticalRad = Math.asin(n2 / n1);
+          criticalDeg = (criticalRad * 180) / Math.PI;
+        }
+
+        // スネルの法則による sin(θ2)
+        const sinTheta2 = (n1 / n2) * sinTheta1;
+
+        let isTIR = false;
+        let theta2Rad = null;
+        let theta2Deg = null;
+        let reflectance = 0;
+        let transmittance = 1;
+
+        if (sinTheta2 >= 1.0 - 1e-9) {
+          // 全反射 (Total Internal Reflection)
+          isTIR = true;
+          reflectance = 1.0;
+          transmittance = 0.0;
+        } else {
+          isTIR = false;
+          theta2Rad = Math.asin(Math.max(0, sinTheta2));
+          theta2Deg = (theta2Rad * 180) / Math.PI;
+          const cosTheta2 = Math.cos(theta2Rad);
+
+          // フレネルの式 (Fresnel equations) による反射率計算
+          if (state.theta1Deg < 0.01) {
+            // 垂直入射時の反射率 R0 = ((n1 - n2) / (n1 + n2))^2
+            const r0 = (n1 - n2) / (n1 + n2);
+            reflectance = r0 * r0;
+          } else {
+            // s偏光反射率 Rs
+            const numS = n1 * cosTheta1 - n2 * cosTheta2;
+            const denS = n1 * cosTheta1 + n2 * cosTheta2;
+            const rs = (numS / denS) ** 2;
+
+            // p偏光反射率 Rp
+            const numP = n1 * cosTheta2 - n2 * cosTheta1;
+            const denP = n1 * cosTheta2 + n2 * cosTheta1;
+            const rp = (numP / denP) ** 2;
+
+            // 無偏光（自然光）の平均反射率
+            reflectance = 0.5 * (rs + rp);
+          }
+          reflectance = Math.min(1, Math.max(0, reflectance));
+          transmittance = 1.0 - reflectance;
+        }
+
+        return {
+          isAirToWater,
+          n1,
+          n2,
+          theta1Rad,
+          theta1Deg: state.theta1Deg,
+          theta2Rad,
+          theta2Deg,
+          criticalRad,
+          criticalDeg,
+          isTIR,
+          reflectance,
+          transmittance
+        };
+      }
+
+      /**
+       * UIパネルの数値とラベルを更新
+       */
+      function updateUI(optics) {
+        // 方向切替ボタンの見た目更新
+        if (optics.isAirToWater) {
+          dom.dirAirToWaterBtn.className = 'py-1.5 px-2 rounded-lg text-xs font-bold transition bg-sky-500 text-slate-950 shadow';
+          dom.dirWaterToAirBtn.className = 'py-1.5 px-2 rounded-lg text-xs font-bold transition text-slate-400 hover:text-white';
+        } else {
+          dom.dirAirToWaterBtn.className = 'py-1.5 px-2 rounded-lg text-xs font-bold transition text-slate-400 hover:text-white';
+          dom.dirWaterToAirBtn.className = 'py-1.5 px-2 rounded-lg text-xs font-bold transition bg-cyan-400 text-slate-950 shadow';
+        }
+
+        // スライダーと数値入力の同期
+        dom.angleSlider.value = state.theta1Deg.toFixed(1);
+        if (document.activeElement !== dom.angleInput) {
+          dom.angleInput.value = state.theta1Deg.toFixed(1);
+        }
+
+        // ヘッダー屈折率表示
+        dom.headerAirN.textContent = state.nAir.toFixed(2);
+        dom.headerWaterN.textContent = state.nWater.toFixed(2);
+        dom.activeMediaFormula.textContent = `n₁=${optics.n1.toFixed(2)} → n₂=${optics.n2.toFixed(2)}`;
+
+        // 臨界角表示
+        if (optics.criticalDeg !== null) {
+          const critStr = `${optics.criticalDeg.toFixed(1)}°`;
+          dom.valCritical.textContent = critStr;
+          dom.valCritical.className = 'text-base font-bold font-mono text-amber-300 mt-0.5';
+          dom.criticalTickLabel.textContent = `臨界角 ${critStr}`;
+          dom.criticalTickLabel.classList.remove('hidden');
+        } else {
+          dom.valCritical.textContent = 'なし';
+          dom.valCritical.className = 'text-base font-bold font-mono text-slate-500 mt-0.5';
+          dom.criticalTickLabel.classList.add('hidden');
+        }
+
+        // 角度表示
+        dom.valTheta1.textContent = `${optics.theta1Deg.toFixed(1)}°`;
+        dom.valReflectAngle.textContent = `${optics.theta1Deg.toFixed(1)}°`;
+
+        if (optics.isTIR) {
+          dom.valTheta2.textContent = 'なし（全反射）';
+          dom.valTheta2.className = 'text-sm font-bold font-mono text-amber-400 mt-1';
+          dom.tirOverlayBadge.classList.remove('hidden');
+
+          dom.statusDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]';
+          dom.phenomenonBadge.textContent = '全反射（屈折光なし・100%反射）';
+          dom.phenomenonBadge.className = 'text-sm font-bold text-amber-300';
+        } else {
+          dom.valTheta2.textContent = `${optics.theta2Deg.toFixed(1)}°`;
+          dom.valTheta2.className = 'text-base font-bold font-mono text-emerald-400 mt-0.5';
+          dom.tirOverlayBadge.classList.add('hidden');
+
+          dom.statusDot.className = 'w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]';
+          const dirLabel = optics.isAirToWater ? '空気 → 水' : '水 → 空気';
+          dom.phenomenonBadge.textContent = `屈折と部分反射（${dirLabel}）`;
+          dom.phenomenonBadge.className = 'text-sm font-bold text-cyan-300';
+        }
+
+        // 反射率 R・透過率 T
+        const rPct = (optics.reflectance * 100).toFixed(1);
+        const tPct = (optics.transmittance * 100).toFixed(1);
+        dom.valReflectance.textContent = `${rPct}%`;
+        dom.valTransmittance.textContent = `${tPct}%`;
+        dom.barReflectance.style.width = `${rPct}%`;
+        dom.barTransmittance.style.width = `${tPct}%`;
+      }
+
+      /**
+       * Canvasの座標・幾何レイアウト情報を取得
+       */
+      function getCanvasMetrics() {
+        const rect = container.getBoundingClientRect();
+        const width = rect.width;
+        const height = rect.height;
+        const cx = width * 0.5;
+        const cy = height * 0.5;
+        // レーザー光源の軌道半径（画面サイズに合わせて調整）
+        const laserRadius = Math.min(width * 0.42, height * 0.40, 200);
+        // 光線の延長長さ
+        const rayLength = Math.hypot(width, height);
+
+        // レーザー光源の現在座標 (常に左側から入射)
+        const sin1 = Math.sin(state.theta1Deg * Math.PI / 180);
+        const cos1 = Math.cos(state.theta1Deg * Math.PI / 180);
+        const isAirToWater = state.direction === 'airToWater';
+
+        const laserX = cx - laserRadius * sin1;
+        const laserY = isAirToWater
+          ? cy - laserRadius * cos1
+          : cy + laserRadius * cos1;
+
+        return { width, height, cx, cy, laserRadius, rayLength, laserX, laserY };
+      }
+
+      /**
+       * 光線を描画するヘルパー（グロー効果＋中央矢印付き）
+       */
+      function drawLightRay(x1, y1, x2, y2, color, glowColor, intensity, isIncident = false) {
+        if (intensity <= 0.005) return;
+
+        // 強度(0~1)に応じた線の太さと透明度（視認性を保つため下限を設定）
+        const alpha = isIncident ? 1.0 : Math.min(1.0, 0.18 + Math.pow(intensity, 0.65) * 0.82);
+        const lineWidth = isIncident ? 3.2 : Math.max(1.2, 1.2 + Math.pow(intensity, 0.7) * 3.0);
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineWidth;
+        ctx.lineCap = 'round';
+
+        // 発光グロー
+        ctx.shadowColor = glowColor;
+        ctx.shadowBlur = isIncident ? 14 : 6 + intensity * 12;
+
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        // 進行方向を示す矢印を途中に描画
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const len = Math.hypot(dx, dy);
+        if (len > 40) {
+          const arrowDist = Math.min(len * 0.45, 130);
+          const ux = dx / len;
+          const uy = dy / len;
+          const ax = x1 + ux * arrowDist;
+          const ay = y1 + uy * arrowDist;
+          const arrowSize = Math.max(7, lineWidth * 2.4);
+          const angle = Math.atan2(uy, ux);
+
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(
+            ax - arrowSize * Math.cos(angle - Math.PI / 6),
+            ay - arrowSize * Math.sin(angle - Math.PI / 6)
+          );
+          ctx.lineTo(
+            ax - arrowSize * Math.cos(angle + Math.PI / 6),
+            ay - arrowSize * Math.sin(angle + Math.PI / 6)
+          );
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
+      /**
+       * 分度器オーバーレイの描画
+       */
+      function drawProtractor(cx, cy, radius) {
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        // 半透明の背景円盤
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // 内側の補助円
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 0.82, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+        ctx.stroke();
+
+        // 1度・5度・10度刻みの目盛り（法線基準：上下0°〜左右90°）
+        for (let deg = 0; deg < 360; deg += 1) {
+          const rad = (deg * Math.PI) / 180;
+          const isMajor = deg % 10 === 0;
+          const isMid = deg % 5 === 0;
+          const tickLen = isMajor ? 12 : isMid ? 7 : 4;
+
+          ctx.strokeStyle = isMajor
+            ? 'rgba(226, 232, 240, 0.65)'
+            : 'rgba(148, 163, 184, 0.3)';
+          ctx.lineWidth = isMajor ? 1.2 : 0.8;
+
+          ctx.beginPath();
+          ctx.moveTo(Math.sin(rad) * (radius - tickLen), -Math.cos(rad) * (radius - tickLen));
+          ctx.lineTo(Math.sin(rad) * radius, -Math.cos(rad) * radius);
+          ctx.stroke();
+
+          // 10度ごとの数値ラベル（法線からの角度 0°〜90°）
+          if (isMajor && deg % 90 !== 0) {
+            let normDeg = deg % 180;
+            if (normDeg > 90) normDeg = 180 - normDeg;
+
+            const textR = radius - 22;
+            const tx = Math.sin(rad) * textR;
+            const ty = -Math.cos(rad) * textR;
+
+            ctx.fillStyle = 'rgba(203, 213, 225, 0.8)';
+            ctx.font = '10px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(`${normDeg}°`, tx, ty);
+          }
+        }
+
+        ctx.restore();
+      }
+
+      /**
+       * 角度アーク（扇形）と角度数値の描画
+       */
+      function drawAngleArc(cx, cy, radius, startAngle, endAngle, anticlockwise, color, fillColor, labelText, labelOffsetRadius) {
+        if (Math.abs(endAngle - startAngle) < 0.015) return;
+
+        ctx.save();
+        // 扇形の塗りつぶし
+        ctx.fillStyle = fillColor;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, radius, startAngle, endAngle, anticlockwise);
+        ctx.closePath();
+        ctx.fill();
+
+        // 扇形の円弧線
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, startAngle, endAngle, anticlockwise);
+        ctx.stroke();
+
+        // ラベル位置（二等分角方向）
+        let diff = endAngle - startAngle;
+        if (anticlockwise && diff > 0) diff -= Math.PI * 2;
+        if (!anticlockwise && diff < 0) diff += Math.PI * 2;
+        const midAngle = startAngle + diff * 0.5;
+
+        const lx = cx + Math.cos(midAngle) * labelOffsetRadius;
+        const ly = cy + Math.sin(midAngle) * labelOffsetRadius;
+
+        // ラベル背景ピル
+        ctx.font = 'bold 11px "JetBrains Mono", monospace';
+        const metrics = ctx.measureText(labelText);
+        const padX = 5;
+        const boxW = metrics.width + padX * 2;
+        const boxH = 18;
+
+        ctx.fillStyle = 'rgba(9, 13, 22, 0.82)';
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(lx - boxW / 2, ly - boxH / 2, boxW, boxH, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = color;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(labelText, lx, ly + 0.5);
+
+        ctx.restore();
+      }
+
+      /**
+       * レーザーポインター本体とドラッグハンドルの描画
+       */
+      function drawLaserPointer(laserX, laserY, cx, cy) {
+        const angleToOrigin = Math.atan2(cy - laserY, cx - laserX);
+
+        ctx.save();
+        ctx.translate(laserX, laserY);
+        ctx.rotate(angleToOrigin);
+
+        // ドラッグ可能リング（ホバー/ドラッグ時に強調）
+        ctx.beginPath();
+        ctx.arc(0, 0, state.isDragging || state.isHoveringLaser ? 24 : 20, 0, Math.PI * 2);
+        ctx.fillStyle = state.isDragging
+          ? 'rgba(244, 63, 94, 0.28)'
+          : state.isHoveringLaser
+            ? 'rgba(244, 63, 94, 0.18)'
+            : 'rgba(244, 63, 94, 0.08)';
+        ctx.strokeStyle = state.isDragging || state.isHoveringLaser
+          ? 'rgba(251, 113, 133, 0.9)'
+          : 'rgba(251, 113, 133, 0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 3]);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // レーザーポインター筐体
+        const bodyW = 34;
+        const bodyH = 14;
+        const grad = ctx.createLinearGradient(0, -bodyH / 2, 0, bodyH / 2);
+        grad.addColorStop(0, '#475569');
+        grad.addColorStop(0.5, '#1e293b');
+        grad.addColorStop(1, '#0f172a');
+
+        ctx.fillStyle = grad;
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(-bodyW / 2, -bodyH / 2, bodyW, bodyH, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        // 先端の赤い発光ノズル
+        ctx.fillStyle = '#f43f5e';
+        ctx.shadowColor = '#f43f5e';
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.roundRect(bodyW / 2 - 3, -4, 6, 8, 2);
+        ctx.fill();
+
+        // 電源インジケータLED
+        ctx.fillStyle = '#38bdf8';
+        ctx.shadowBlur = 0;
+        ctx.beginPath();
+        ctx.arc(-4, 0, 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      /**
+       * メイン描画ループ
+       */
+      function render() {
+        const optics = calculateOptics();
+        updateUI(optics);
+
+        const { width, height, cx, cy, laserRadius, rayLength, laserX, laserY } = getCanvasMetrics();
+
+        // 背景クリア（深いネイビー・スレート系）
+        ctx.clearRect(0, 0, width, height);
+        ctx.fillStyle = '#070b14';
+        ctx.fillRect(0, 0, width, height);
+
+        // 微細な方眼グリッド（背景奥行き用）
+        ctx.save();
+        ctx.strokeStyle = 'rgba(30, 41, 59, 0.35)';
+        ctx.lineWidth = 1;
+        const gridStep = 32;
+        for (let x = cx % gridStep; x < width; x += gridStep) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, height);
+          ctx.stroke();
+        }
+        for (let y = cy % gridStep; y < height; y += gridStep) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(width, y);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // 下半分：水の領域（シアン〜ブルーの美しい半透明グラデーション）
+        const waterGrad = ctx.createLinearGradient(0, cy, 0, height);
+        waterGrad.addColorStop(0, 'rgba(6, 182, 212, 0.24)');
+        waterGrad.addColorStop(0.45, 'rgba(14, 116, 144, 0.32)');
+        waterGrad.addColorStop(1, 'rgba(15, 23, 42, 0.55)');
+        ctx.fillStyle = waterGrad;
+        ctx.fillRect(0, cy, width, height - cy);
+
+        // 水と空気の境界面（水平ライン）
+        ctx.save();
+        const borderGrad = ctx.createLinearGradient(0, cy, width, cy);
+        borderGrad.addColorStop(0, 'rgba(56, 189, 248, 0.2)');
+        borderGrad.addColorStop(0.5, 'rgba(103, 232, 249, 0.95)');
+        borderGrad.addColorStop(1, 'rgba(56, 189, 248, 0.2)');
+        ctx.strokeStyle = borderGrad;
+        ctx.lineWidth = 2;
+        ctx.shadowColor = '#22d3ee';
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        ctx.moveTo(0, cy);
+        ctx.lineTo(width, cy);
+        ctx.stroke();
+        ctx.restore();
+
+        // 媒質ラベル（左上：空気、左下：水）
+        ctx.save();
+        ctx.font = 'bold 13px "Noto Sans JP", sans-serif';
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
+        ctx.fillText(`空気 (Air)   n = ${state.nAir.toFixed(2)}`, 16, 26);
+
+        ctx.fillStyle = 'rgba(103, 232, 249, 0.9)';
+        ctx.fillText(`水 (Water)   n = ${state.nWater.toFixed(2)}`, 16, cy + 26);
+        ctx.restore();
+
+        // レーザー軌道ガイド円弧（半透明の操作ガイド）
+        ctx.save();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        if (optics.isAirToWater) {
+          ctx.arc(cx, cy, laserRadius, Math.PI, Math.PI * 1.5);
+        } else {
+          ctx.arc(cx, cy, laserRadius, Math.PI * 0.5, Math.PI);
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // 臨界角のガイドライン（水→空気モード時のみ）
+        if (!optics.isAirToWater && optics.criticalRad !== null) {
+          const critSin = Math.sin(optics.criticalRad);
+          const critCos = Math.cos(optics.criticalRad);
+          const critX = cx - laserRadius * 1.15 * critSin;
+          const critY = cy + laserRadius * 1.15 * critCos;
+
+          ctx.save();
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(critX, critY);
+          ctx.stroke();
+
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.85)';
+          ctx.font = '10px "JetBrains Mono", monospace';
+          ctx.fillText(`臨界角 θc=${optics.criticalDeg.toFixed(1)}°`, critX - 88, critY + 12);
+          ctx.restore();
+        }
+
+        // 分度器オーバーレイ（チェックON時）
+        if (state.showProtractor) {
+          drawProtractor(cx, cy, Math.min(laserRadius * 0.92, 175));
+        }
+
+        // 法線（点線）の描画（チェックON時）
+        if (state.showNormal) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([6, 5]);
+          ctx.beginPath();
+          ctx.moveTo(cx, 16);
+          ctx.lineTo(cx, height - 16);
+          ctx.stroke();
+
+          // 法線ラベル
+          ctx.fillStyle = 'rgba(203, 213, 225, 0.75)';
+          ctx.font = '11px "Noto Sans JP", sans-serif';
+          ctx.fillText('法線', cx + 6, 24);
+          ctx.restore();
+        }
+
+        // 光線ベクトル計算
+        const sin1 = Math.sin(optics.theta1Rad);
+        const cos1 = Math.cos(optics.theta1Rad);
+
+        // 1. 入射光 (レーザー光源 -> 入射点)
+        drawLightRay(laserX, laserY, cx, cy, '#fb7185', '#f43f5e', 1.0, true);
+
+        // 2. 反射光 (入射点 -> 右上または右下)
+        const reflEndX = cx + rayLength * sin1;
+        const reflEndY = optics.isAirToWater
+          ? cy - rayLength * cos1
+          : cy + rayLength * cos1;
+        drawLightRay(cx, cy, reflEndX, reflEndY, '#fbbf24', '#f59e0b', optics.reflectance, false);
+
+        // 3. 屈折光 (全反射でない場合のみ描画)
+        if (!optics.isTIR && optics.theta2Rad !== null) {
+          const sin2 = Math.sin(optics.theta2Rad);
+          const cos2 = Math.cos(optics.theta2Rad);
+          const refrEndX = cx + rayLength * sin2;
+          const refrEndY = optics.isAirToWater
+            ? cy + rayLength * cos2
+            : cy - rayLength * cos2;
+          drawLightRay(cx, cy, refrEndX, refrEndY, '#34d399', '#10b981', optics.transmittance, false);
+        }
+
+        // 角度アークと数値ラベル（チェックON時）
+        if (state.showAngles) {
+          const arcR = 54;
+          const labelR = 82;
+
+          if (optics.isAirToWater) {
+            // 上側法線基準 (-π/2)
+            const topNormal = -Math.PI / 2;
+            // 入射角 θ1 (左上)
+            drawAngleArc(
+              cx, cy, arcR,
+              topNormal - optics.theta1Rad, topNormal, false,
+              '#fb7185', 'rgba(244, 63, 94, 0.16)',
+              `入射角:${optics.theta1Deg.toFixed(1)}°`, labelR
+            );
+            // 反射角 θ1' (右上)
+            drawAngleArc(
+              cx, cy, arcR * 0.88,
+              topNormal, topNormal + optics.theta1Rad, false,
+              '#fbbf24', 'rgba(251, 191, 36, 0.14)',
+              `反射角:${optics.theta1Deg.toFixed(1)}°`, labelR * 0.94
+            );
+            // 屈折角 θ2 (右下：下側法線 +π/2 基準)
+            if (!optics.isTIR && optics.theta2Rad !== null) {
+              const bottomNormal = Math.PI / 2;
+              drawAngleArc(
+                cx, cy, arcR,
+                bottomNormal - optics.theta2Rad, bottomNormal, false,
+                '#34d399', 'rgba(52, 211, 153, 0.16)',
+                `屈折角:${optics.theta2Deg.toFixed(1)}°`, labelR
+              );
+            }
+          } else {
+            // 水 → 空気モード：下側法線基準 (+π/2)
+            const bottomNormal = Math.PI / 2;
+            // 入射角 θ1 (左下)
+            drawAngleArc(
+              cx, cy, arcR,
+              bottomNormal, bottomNormal + optics.theta1Rad, false,
+              '#fb7185', 'rgba(244, 63, 94, 0.16)',
+              `入射角:${optics.theta1Deg.toFixed(1)}°`, labelR
+            );
+            // 反射角 θ1' (右下)
+            drawAngleArc(
+              cx, cy, arcR * 0.88,
+              bottomNormal - optics.theta1Rad, bottomNormal, false,
+              '#fbbf24', 'rgba(251, 191, 36, 0.14)',
+              `反射角:${optics.theta1Deg.toFixed(1)}°`, labelR * 0.94
+            );
+            // 屈折角 θ2 (右上：上側法線 -π/2 基準)
+            if (!optics.isTIR && optics.theta2Rad !== null) {
+              const topNormal = -Math.PI / 2;
+              drawAngleArc(
+                cx, cy, arcR,
+                topNormal, topNormal + optics.theta2Rad, false,
+                '#34d399', 'rgba(52, 211, 153, 0.16)',
+                `屈折角:${optics.theta2Deg.toFixed(1)}°`, labelR
+              );
+            }
+          }
+        }
+
+        // 入射点の光点スポット
+        ctx.save();
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = '#38bdf8';
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // レーザー光源本体を描画
+        drawLaserPointer(laserX, laserY, cx, cy);
+      }
+
+      /**
+       * ポインター座標から入射角と進行方向を更新（ドラッグ操作）
+       */
+      function updateFromPointer(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        const px = clientX - rect.left;
+        const py = clientY - rect.top;
+        const { cx, cy } = getCanvasMetrics();
+
+        // 入射点からの相対ベクトル（左側に制限）
+        const dx = Math.min(0, px - cx);
+        const dy = py - cy;
+
+        // 境界線の上側か下側かで「空気→水」「水→空気」を自動切替
+        if (dy < -2) {
+          state.direction = 'airToWater';
+        } else if (dy > 2) {
+          state.direction = 'waterToAir';
+        }
+
+        // 法線とのなす角を計算 (0° ~ 89°)
+        const absDx = Math.abs(dx);
+        const absDy = Math.max(0.001, Math.abs(dy));
+        let deg = (Math.atan2(absDx, absDy) * 180) / Math.PI;
+        deg = Math.max(0, Math.min(89, Math.round(deg * 10) / 10));
+
+        state.theta1Deg = deg;
+        render();
+      }
+
+      /**
+       * Canvas上のレーザー光源に対するヒットテスト
+       */
+      function isNearLaser(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        const px = clientX - rect.left;
+        const py = clientY - rect.top;
+        const { laserX, laserY } = getCanvasMetrics();
+        return Math.hypot(px - laserX, py - laserY) <= 34;
+      }
+
+      // マウス・タッチイベント登録
+      canvas.addEventListener('pointerdown', (e) => {
+        // レーザー付近または左側領域のクリックで即座に角度操作可能にする
+        const rect = canvas.getBoundingClientRect();
+        const px = e.clientX - rect.left;
+        const { cx } = getCanvasMetrics();
+        if (isNearLaser(e.clientX, e.clientY) || px <= cx + 10) {
+          state.isDragging = true;
+          canvas.setPointerCapture(e.pointerId);
+          updateFromPointer(e.clientX, e.clientY);
+        }
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (state.isDragging) {
+          updateFromPointer(e.clientX, e.clientY);
+        } else {
+          const hover = isNearLaser(e.clientX, e.clientY);
+          if (hover !== state.isHoveringLaser) {
+            state.isHoveringLaser = hover;
+            canvas.style.cursor = hover ? 'grab' : 'crosshair';
+            render();
+          }
+        }
+      });
+
+      const stopDrag = (e) => {
+        if (state.isDragging) {
+          state.isDragging = false;
+          if (e.pointerId && canvas.hasPointerCapture(e.pointerId)) {
+            canvas.releasePointerCapture(e.pointerId);
+          }
+          render();
+        }
+      };
+      canvas.addEventListener('pointerup', stopDrag);
+      canvas.addEventListener('pointercancel', stopDrag);
+
+      // コントロールUIイベント登録
+      dom.angleSlider.addEventListener('input', (e) => {
+        state.theta1Deg = parseFloat(e.target.value);
+        render();
+      });
+
+      dom.angleInput.addEventListener('input', (e) => {
+        let val = parseFloat(e.target.value);
+        if (isNaN(val)) return;
+        val = Math.max(0, Math.min(89, val));
+        state.theta1Deg = val;
+        render();
+      });
+
+      dom.dirAirToWaterBtn.addEventListener('click', () => {
+        state.direction = 'airToWater';
+        render();
+      });
+
+      dom.dirWaterToAirBtn.addEventListener('click', () => {
+        state.direction = 'waterToAir';
+        render();
+      });
+
+      dom.nAirInput.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        if (!isNaN(val) && val >= 1.0 && val <= 3.0) {
+          state.nAir = val;
+          render();
+        }
+      });
+
+      dom.nWaterInput.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        if (!isNaN(val) && val >= 1.0 && val <= 3.0) {
+          state.nWater = val;
+          render();
+        }
+      });
+
+      dom.resetNBtn.addEventListener('click', () => {
+        state.nAir = 1.00;
+        state.nWater = 1.33;
+        dom.nAirInput.value = '1.00';
+        dom.nWaterInput.value = '1.33';
+        render();
+      });
+
+      dom.chkNormal.addEventListener('change', (e) => {
+        state.showNormal = e.target.checked;
+        render();
+      });
+
+      dom.chkAngles.addEventListener('change', (e) => {
+        state.showAngles = e.target.checked;
+        render();
+      });
+
+      dom.chkProtractor.addEventListener('change', (e) => {
+        state.showProtractor = e.target.checked;
+        render();
+      });
+
+      // プリセットボタンイベント
+      dom.presetBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const preset = btn.dataset.preset;
+          // 標準の水と空気の屈折率に整える
+          state.nAir = 1.00;
+          state.nWater = 1.33;
+          dom.nAirInput.value = '1.00';
+          dom.nWaterInput.value = '1.33';
+
+          if (preset === 'airToWater') {
+            state.direction = 'airToWater';
+            state.theta1Deg = 45.0;
+          } else if (preset === 'waterToAirRefract') {
+            state.direction = 'waterToAir';
+            state.theta1Deg = 30.0;
+          } else if (preset === 'waterToAirCritical') {
+            state.direction = 'waterToAir';
+            state.theta1Deg = 48.8;
+          } else if (preset === 'waterToAirTIR') {
+            state.direction = 'waterToAir';
+            state.theta1Deg = 60.0;
+          }
+          render();
+        });
+      });
+
+      // 高DPI（Retina）対応レスポンシブリサイズ処理
+      function resizeCanvas() {
+        const rect = container.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = rect.width * dpr;
+        canvas.height = rect.height * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        render();
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      window.addEventListener('load', resizeCanvas);
+      // 初期描画
+      resizeCanvas();
+    })();
+  </script>
+</body>
+</html>
