@@ -71,7 +71,7 @@ select{width:100%;font:inherit;font-size:16px;padding:10px;border-radius:12px;bo
   <nav id="navList"></nav>
   <h3>読み上げスピード</h3>
   <div class="speeds" id="speeds"></div>
-  <div class="slider"><input type="range" id="rate" min="0.5" max="1.5" step="0.05" value="1"><output id="rateOut">1.0x</output></div>
+  <div class="slider"><input type="range" id="rate" min="0.3" max="1.5" step="0.05" value="1"><output id="rateOut">1.0x</output></div>
   <div class="step"><button id="slower">− ゆっくり</button><button id="faster">はやく ＋</button></div>
   <h3>声</h3>
   <select id="voice"></select>
@@ -122,6 +122,19 @@ const RAW={
 [[7],["Tina and Eri join the drama club."]],
 [[8],["They practice a tongue twister.","It is difficult.","Tina wants to say it."]],
 [[9],["Eri can say the tongue twister so Tina repeats after Eri."]]
+],
+"Unit 3":[
+[[1],["On the way home, Tina, Eri and Kota are talking about their summer vacation.","Tina usually visits her grandparents in New York.","Eri goes to the beach with her family.","Kota usually practices the trumpet."]],
+[[2],["It's boring, but Kota also goes to the Honcho Summer Festival."]],
+[[3],["Tina doesn't know about the summer festival.","So Tina wants to go to the festival together."]],
+[[4],["Eri and Tina show their yukata."]],
+[[5],["Tina introduces Nick.","He's Tina's brother."]],
+[[6],["Nick hears good music.","It is bon-odori.","It's a summer festival dance."]],
+[[7],["Tina and Nick like dancing, so they want to join the dance."]],
+[[8],["Nick sees balloons."]],
+[[9],["It's a fishing game."]],
+[[10,11],["Nick wants the blue one, but he can't get it."]],
+[[12],["Maybe Kota can get one!"]]
 ]};
 const units=Object.keys(RAW);
 const $=i=>document.getElementById(i);
@@ -153,7 +166,7 @@ function showUnit(i){
   scrollTo({top:0});
 }
 function setRate(r){
-  r=Math.min(1.5,Math.max(0.5,Math.round(r*100)/100));st.rate=r;save();
+  r=Math.min(1.5,Math.max(0.3,Math.round(r*100)/100));st.rate=r;save();
   $('rate').value=r;$('rateOut').textContent=$('rateBadge').textContent=r.toFixed(r*10%1?2:1)+'x';
   document.querySelectorAll('[data-sp]').forEach(b=>b.classList.toggle('on',+b.dataset.sp===r));
 }
